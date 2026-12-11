@@ -4,6 +4,7 @@ import { Camera, Trash2, MoveLeft, MoveRight, Loader2, X, ImagePlus, ChevronUp, 
 import { osService } from '../../services/osService';
 import { API_BASE_URL } from '../../services/api';
 import { obterUrlFallbackProxy, resolverUrlImagem } from '../../utils/imagemUrlUtils';
+import { extrairMensagemErroUpload, otimizarImagemParaUpload } from '../../utils/imageCompressUtils';
 import type { VeiculoImagem } from '../../types';
 
 interface Props {
@@ -167,6 +168,7 @@ export const VeiculoImagemGrid: React.FC<Props> = ({ veiculoId, osId, imagens = 
     const cameraInputRef = useRef<HTMLInputElement>(null);
     const galleryInputRef = useRef<HTMLInputElement>(null);
     const [isUploading, setIsUploading] = useState(false);
+    const [uploadError, setUploadError] = useState<string | null>(null);
     const [pendingPreviewUrl, setPendingPreviewUrl] = useState<string | null>(null);
     const [lightboxImage, setLightboxImage] = useState<string | null>(null);
     const [localImagens, setLocalImagens] = useState<VeiculoImagem[]>([]);
@@ -203,7 +205,7 @@ export const VeiculoImagemGrid: React.FC<Props> = ({ veiculoId, osId, imagens = 
         },
         onError: (err) => {
             console.error('Erro no upload', err);
-            alert('Falha ao enviar imagem. Tente novamente.');
+            setUploadError(extrairMensagemErroUpload(err));
         },
         onSettled: () => {
             setIsUploading(false);
@@ -234,19 +236,31 @@ export const VeiculoImagemGrid: React.FC<Props> = ({ veiculoId, osId, imagens = 
         }
     });
 
-    const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
-        if (file) {
-            const previewUrl = URL.createObjectURL(file);
+        e.target.value = '';
+        if (!file) return;
+
+        setUploadError(null);
+        const previewUrl = URL.createObjectURL(file);
+        setPendingPreviewUrl((prev) => {
+            if (prev) URL.revokeObjectURL(prev);
+            return previewUrl;
+        });
+        setIsExpanded(true);
+        setIsUploading(true);
+
+        try {
+            const optimizedFile = await otimizarImagemParaUpload(file);
+            uploadMutation.mutate(optimizedFile);
+        } catch (err) {
+            setIsUploading(false);
             setPendingPreviewUrl((prev) => {
                 if (prev) URL.revokeObjectURL(prev);
-                return previewUrl;
+                return null;
             });
-            setIsExpanded(true);
-            setIsUploading(true);
-            uploadMutation.mutate(file);
+            setUploadError(err instanceof Error ? err.message : 'Não foi possível preparar a foto para envio.');
         }
-        e.target.value = '';
     };
 
     const handleDelete = (id: number) => {
@@ -344,6 +358,23 @@ export const VeiculoImagemGrid: React.FC<Props> = ({ veiculoId, osId, imagens = 
                     </button>
                 </div>
             </div>
+
+            {uploadError && (
+                <div className="mb-3 px-3 py-2.5 rounded-lg bg-red-500/15 border border-red-500/45 text-red-200 text-xs flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-2">
+                        <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
+                        <span>{uploadError}</span>
+                    </span>
+                    <button
+                        type="button"
+                        onClick={() => setUploadError(null)}
+                        className="text-red-300 hover:text-white p-0.5 shrink-0"
+                        aria-label="Fechar aviso"
+                    >
+                        <X className="w-3.5 h-3.5" />
+                    </button>
+                </div>
+            )}
 
             {isExpanded && (
                 <>

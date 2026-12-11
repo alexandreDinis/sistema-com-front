@@ -16,9 +16,12 @@ const api = axios.create({
     },
 });
 
-// Request Interceptor: Attach Token
+// Request Interceptor: Attach Token & handle FormData boundary safely
 api.interceptors.request.use(
     (config) => {
+        if (config.data instanceof FormData && config.headers) {
+            delete config.headers['Content-Type'];
+        }
         // Break circular dependency: Read localStorage directly
         const userStr = localStorage.getItem('user');
         if (userStr) {

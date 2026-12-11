@@ -175,14 +175,10 @@ export const osService = {
     // --- Imagens de Veículos ---
     uploadVeiculoImagem: async (veiculoId: number, file: File, legenda?: string): Promise<any> => {
         const formData = new FormData();
-        formData.append('file', file);
+        formData.append('file', file, file.name || `foto-${Date.now()}.jpg`);
         if (legenda) formData.append('legenda', legenda);
-        
-        const response = await api.post<any>(`/veiculos/${veiculoId}/imagens`, formData, {
-            headers: {
-                'Content-Type': 'multipart/form-data'
-            }
-        });
+
+        const response = await api.post<any>(`/veiculos/${veiculoId}/imagens`, formData);
         return response.data;
     },
 
