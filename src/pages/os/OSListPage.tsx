@@ -158,13 +158,18 @@ export const OrdemServicoListPage: React.FC = () => {
             usuarioId: equipe.length === 1 ? equipe[0].id : 0,
             data: hoje,
             dataVencimento: hoje,
+            exigeFotos: false,
         });
         setIsCreateModalOpen(true);
     };
 
     const handleSelectClient = (cliente: Cliente) => {
         setSelectedClient(cliente);
-        setNewOSData((prev) => ({ ...prev, clienteId: cliente.id }));
+        setNewOSData((prev) => ({
+            ...prev,
+            clienteId: cliente.id,
+            exigeFotos: Boolean(cliente.exigeFotos),
+        }));
         setIsClientListOpen(false);
         setFormError(null);
     };
@@ -856,6 +861,31 @@ export const OrdemServicoListPage: React.FC = () => {
                                         ))}
                                     </div>
                                 </div>
+
+                                {/* Exige fotos na O.S. */}
+                                <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-cyber-gold/5 border border-cyber-gold/25 cursor-pointer select-none">
+                                    <div>
+                                        <div className="text-xs font-oxanium font-bold text-white">
+                                            Esta O.S. exige fotos (Antes e Depois)?
+                                        </div>
+                                        <div className="text-[11px] text-gray-400">
+                                            {newOSData.exigeFotos
+                                                ? 'Abre com slots ANTES × DEPOIS por peça e alertas anti-esquecimento.'
+                                                : 'Abre no modo limpo (sem seção de fotos).'}
+                                        </div>
+                                    </div>
+                                    <input
+                                        type="checkbox"
+                                        checked={Boolean(newOSData.exigeFotos)}
+                                        onChange={(e) =>
+                                            setNewOSData((prev) => ({
+                                                ...prev,
+                                                exigeFotos: e.target.checked,
+                                            }))
+                                        }
+                                        className="w-4 h-4 accent-amber-500 rounded cursor-pointer shrink-0"
+                                    />
+                                </label>
                             </div>
 
                             <div className="px-5 py-4 border-t border-white/10 bg-black/25 flex items-center justify-between gap-3">

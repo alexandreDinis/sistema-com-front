@@ -54,6 +54,7 @@ const INITIAL_FORM_STATE: ClienteRequest = {
     cep: '',
     tipoPessoa: 'JURIDICA',
     cpf: '',
+    exigeFotos: false,
 };
 
 const getIniciais = (nome?: string): string => {
@@ -251,6 +252,7 @@ export const ClientesPage: React.FC = () => {
             cep: cliente.cep ? formatCEP(cliente.cep) : '',
             tipoPessoa: cliente.tipoPessoa || 'JURIDICA',
             cpf: cliente.cpf ? formatCPF(cliente.cpf) : '',
+            exigeFotos: Boolean(cliente.exigeFotos),
         });
         setIsFormOpen(true);
     };
@@ -840,6 +842,26 @@ export const ClientesPage: React.FC = () => {
                                             />
                                         </div>
                                     </div>
+
+                                    {/* Exige fotos na O.S. */}
+                                    <label className="flex items-center justify-between gap-3 p-3 rounded-xl bg-cyber-gold/5 border border-cyber-gold/25 cursor-pointer select-none">
+                                        <div>
+                                            <div className="text-xs font-oxanium font-bold text-white">
+                                                Exige fotos (Antes e Depois) nas O.S.?
+                                            </div>
+                                            <div className="text-[11px] text-gray-400">
+                                                Ativa automaticamente o modo fotográfico ao abrir novas O.S. para este cliente.
+                                            </div>
+                                        </div>
+                                        <input
+                                            type="checkbox"
+                                            checked={Boolean(formData.exigeFotos)}
+                                            onChange={(e) =>
+                                                setFormData({ ...formData, exigeFotos: e.target.checked })
+                                            }
+                                            className="w-4 h-4 accent-amber-500 rounded cursor-pointer shrink-0"
+                                        />
+                                    </label>
                                 </div>
 
                                 {/* Endereço */}

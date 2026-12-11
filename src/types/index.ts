@@ -259,6 +259,7 @@ export interface Cliente {
     contato: string;
     email: string;
     status: StatusCliente;
+    exigeFotos?: boolean;
 
     // Address Fields
     logradouro?: string;
@@ -280,6 +281,7 @@ export interface ClienteRequest {
     contato: string;
     email: string;
     status: StatusCliente;
+    exigeFotos?: boolean;
 
     // Address Fields
     logradouro: string;
@@ -325,6 +327,8 @@ export interface VeiculoImagem {
     legenda: string;
     tamanhoBytes: number;
     ordem: number;
+    pecaServicoId?: number | null;
+    etapa?: 'ANTES' | 'DEPOIS' | 'GERAL' | string | null;
 }
 
 export interface VeiculoOS {
@@ -364,6 +368,7 @@ export interface OrdemServico {
     data: string;
     dataVencimento?: string;
     atrasado?: boolean;
+    exigeFotos?: boolean;
     status: OSStatus;
     valorTotal: number;
     // New Discount Fields
@@ -386,6 +391,7 @@ export interface CreateOSRequest {
     tipoDesconto?: 'PERCENTUAL' | 'VALOR_FIXO';
     valorDesconto?: number;
     usuarioId?: number;
+    exigeFotos?: boolean;
 }
 
 export interface AddVeiculoRequest {

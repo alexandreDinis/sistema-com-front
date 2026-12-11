@@ -173,10 +173,17 @@ export const osService = {
     },
 
     // --- Imagens de Veículos ---
-    uploadVeiculoImagem: async (veiculoId: number, file: File, legenda?: string): Promise<any> => {
+    uploadVeiculoImagem: async (
+        veiculoId: number,
+        file: File,
+        legenda?: string,
+        options?: { pecaServicoId?: number; etapa?: 'ANTES' | 'DEPOIS' | 'GERAL' }
+    ): Promise<any> => {
         const formData = new FormData();
         formData.append('file', file, file.name || `foto-${Date.now()}.jpg`);
         if (legenda) formData.append('legenda', legenda);
+        if (options?.pecaServicoId != null) formData.append('pecaServicoId', String(options.pecaServicoId));
+        if (options?.etapa) formData.append('etapa', options.etapa);
 
         const response = await api.post<any>(`/veiculos/${veiculoId}/imagens`, formData);
         return response.data;
