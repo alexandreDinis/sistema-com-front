@@ -27,7 +27,10 @@ import {
     Clock,
     X,
     Search,
+    Camera,
+    AlertTriangle,
 } from 'lucide-react';
+import { listarFotosFaltantesOS, type FotoFaltanteItem } from '../../utils/osFotosUtils';
 import { VehicleHistoryModal } from '../../components/modals/VehicleHistoryModal';
 import { DuplicatePlateModal } from '../../components/modals/DuplicatePlateModal';
 import { ActionModal } from '../../components/modals/ActionModal';
@@ -90,6 +93,11 @@ export const OSDetailsPage: React.FC = () => {
     }>({ isOpen: false, title: '', message: '', type: 'info' });
 
     const [isFinalizeModalOpen, setIsFinalizeModalOpen] = useState(false);
+    const [missingPhotosModal, setMissingPhotosModal] = useState<{
+        isOpen: boolean;
+        action: 'START' | 'FINALIZE';
+        items: FotoFaltanteItem[];
+    }>({ isOpen: false, action: 'START', items: [] });
     const [showPdfMenu, setShowPdfMenu] = useState(false);
     const [ocultarTotalPdf, setOcultarTotalPdf] = useState(false);
     const [discountForm, setDiscountForm] = useState<{
@@ -369,6 +377,14 @@ export const OSDetailsPage: React.FC = () => {
         },
     });
 
+    // IMPORTANTE: todos os hooks precisam ficar antes do early return abaixo
+    const toggleExigeFotosMutation = useMutation({
+        mutationFn: (exigeFotos: boolean) => osService.updateOS(osId, { exigeFotos }),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['ordem-servico', osId] });
+        },
+    });
+
     if (isLoading || !os) {
         return (
             <div className="space-y-4 pb-20">
@@ -558,7 +574,21 @@ export const OSDetailsPage: React.FC = () => {
             });
             return;
         }
+        const faltantesAntes = listarFotosFaltantesOS(os, 'ANTES');
+        if (faltantesAntes.length > 0) {
+            setMissingPhotosModal({ isOpen: true, action: 'START', items: faltantesAntes });
+            return;
+        }
         updateStatusMutation.mutate('EM_EXECUCAO');
+    };
+
+    const handleRequestFinalize = () => {
+        const faltantesDepois = listarFotosFaltantesOS(os, 'DEPOIS');
+        if (faltantesDepois.length > 0) {
+            setMissingPhotosModal({ isOpen: true, action: 'FINALIZE', items: faltantesDepois });
+            return;
+        }
+        setIsFinalizeModalOpen(true);
     };
 
     const getStatusBadgeClasses = (status: OSStatus) => {
@@ -644,6 +674,23 @@ export const OSDetailsPage: React.FC = () => {
                                 <span className="px-2 py-0.5 rounded-full border border-red-500/40 bg-red-500/15 text-red-400 text-[10px] font-bold font-oxanium uppercase">
                                     Atrasada
                                 </span>
+                            )}
+                            {os.exigeFotos ? (
+                                <span className="px-2 py-0.5 rounded-full border border-cyber-gold/40 bg-cyber-gold/10 text-cyber-gold text-[10px] font-bold font-oxanium uppercase inline-flex items-center gap-1">
+                                    <Camera className="w-3 h-3" /> Com Fotos
+                                </span>
+                            ) : (
+                                canEdit && (
+                                    <button
+                                        type="button"
+                                        disabled={toggleExigeFotosMutation.isPending}
+                                        onClick={() => toggleExigeFotosMutation.mutate(true)}
+                                        className="px-2 py-0.5 rounded-full border border-white/15 bg-white/5 text-gray-400 hover:text-cyber-gold hover:border-cyber-gold/40 text-[10px] font-bold font-oxanium uppercase inline-flex items-center gap-1 transition-colors"
+                                        title="Ativar registro fotográfico nesta O.S."
+                                    >
+                                        <Camera className="w-3 h-3" /> + Ativar Fotos
+                                    </button>
+                                )
                             )}
                         </div>
                         <p className="text-xs text-gray-400 mt-0.5 truncate">
@@ -806,7 +853,7 @@ export const OSDetailsPage: React.FC = () => {
 
                     {os.status === 'EM_EXECUCAO' && (
                         <button
-                            onClick={() => setIsFinalizeModalOpen(true)}
+                            onClick={handleRequestFinalize}
                             className="hidden md:inline-flex bg-emerald-500 text-black px-4 py-2 rounded-xl hover:bg-emerald-400 transition-all font-oxanium text-sm font-bold items-center gap-2 shadow-lg shadow-emerald-500/20"
                         >
                             <CheckCircle2 className="w-4 h-4" /> Finalizar O.S.
@@ -1122,9 +1169,18 @@ export const OSDetailsPage: React.FC = () => {
                                     </button>
                                 )}
 
-                                <div className="mt-4 pt-3 border-t border-white/10">
-                                    <VeiculoImagemGrid veiculoId={v.id} osId={osId} imagens={v.imagens} />
-                                </div>
+                                {(os.exigeFotos || (v.imagens && v.imagens.length > 0)) && (
+                                    <div className="mt-4 pt-3 border-t border-white/10">
+                                        <VeiculoImagemGrid
+                                            veiculoId={v.id}
+                                            osId={osId}
+                                            placa={v.placa}
+                                            modelo={v.modelo}
+                                            pecas={v.pecas}
+                                            imagens={v.imagens}
+                                        />
+                                    </div>
+                                )}
                             </div>
                         </div>
                     ))
@@ -1167,7 +1223,7 @@ export const OSDetailsPage: React.FC = () => {
                     )}
                     {os.status === 'EM_EXECUCAO' && (
                         <button
-                            onClick={() => setIsFinalizeModalOpen(true)}
+                            onClick={handleRequestFinalize}
                             className="bg-emerald-500 text-black px-4 py-2.5 rounded-xl font-oxanium text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-emerald-500/25 shrink-0 active:scale-95 transition-transform"
                         >
                             <CheckCircle2 className="w-4 h-4" /> Finalizar O.S.
@@ -1758,6 +1814,93 @@ export const OSDetailsPage: React.FC = () => {
                                 </button>
                             </div>
                         </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Modal Anti-Esquecimento de Fotos (Antes / Depois) */}
+            {missingPhotosModal.isOpen && (
+                <div
+                    className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-end sm:items-center justify-center sm:p-4"
+                    onClick={(e) => {
+                        if (e.target === e.currentTarget) {
+                            setMissingPhotosModal((prev) => ({ ...prev, isOpen: false }));
+                        }
+                    }}
+                >
+                    <div className="bg-[#111520] border border-amber-500/50 rounded-t-2xl sm:rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
+                        <div className="px-5 py-4 bg-amber-500/10 border-b border-amber-500/25 flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 text-amber-300 font-oxanium font-bold text-sm">
+                                <AlertTriangle className="w-4 h-4 shrink-0" />
+                                <span>
+                                    {missingPhotosModal.action === 'START'
+                                        ? 'Faltam fotos de ANTES'
+                                        : 'Faltam fotos de DEPOIS'}
+                                </span>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setMissingPhotosModal((prev) => ({ ...prev, isOpen: false }))}
+                                className="p-1 rounded-lg bg-white/5 text-gray-400 hover:text-white"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+
+                        <div className="p-5 space-y-3 text-xs sm:text-sm text-gray-300">
+                            <p>
+                                Esta O.S. exige registro fotográfico, mas{' '}
+                                <strong className="text-white">{missingPhotosModal.items.length}</strong> peça(s)
+                                estão sem foto de{' '}
+                                <strong className="text-amber-300">
+                                    {missingPhotosModal.action === 'START' ? 'ANTES' : 'DEPOIS'}
+                                </strong>
+                                :
+                            </p>
+                            <div className="max-h-48 overflow-y-auto space-y-1.5 bg-black/40 border border-white/10 rounded-xl p-3">
+                                {missingPhotosModal.items.map((item) => (
+                                    <div
+                                        key={`${item.veiculoId}-${item.pecaId}-${item.etapa}`}
+                                        className="flex items-center justify-between gap-2 text-xs"
+                                    >
+                                        <span className="truncate">
+                                            <strong className="text-cyber-gold font-mono">{item.placa}</strong> ·{' '}
+                                            <span className="uppercase">{item.nomePeca}</span>
+                                        </span>
+                                        <span className="text-amber-300 font-oxanium font-bold shrink-0">
+                                            Falta {item.etapa}
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="px-5 py-3.5 border-t border-white/10 bg-black/25 flex flex-wrap justify-between gap-2">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const action = missingPhotosModal.action;
+                                    setMissingPhotosModal((prev) => ({ ...prev, isOpen: false }));
+                                    if (action === 'START') {
+                                        updateStatusMutation.mutate('EM_EXECUCAO');
+                                    } else {
+                                        setIsFinalizeModalOpen(true);
+                                    }
+                                }}
+                                className="px-3.5 py-2 rounded-xl border border-white/15 text-gray-300 hover:text-white font-oxanium text-xs font-semibold"
+                            >
+                                {missingPhotosModal.action === 'START'
+                                    ? 'Iniciar mesmo assim'
+                                    : 'Finalizar mesmo assim'}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setMissingPhotosModal((prev) => ({ ...prev, isOpen: false }))}
+                                className="bg-cyber-gold text-black px-4 py-2 rounded-xl font-bold hover:bg-yellow-400 font-oxanium text-xs flex items-center gap-1.5"
+                            >
+                                <Camera className="w-3.5 h-3.5" /> Tirar fotos faltantes
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}
