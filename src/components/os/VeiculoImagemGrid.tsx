@@ -1,7 +1,9 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Camera, Trash2, MoveLeft, MoveRight, Loader2, X, ImagePlus, ChevronUp, ChevronDown, MousePointerClick, ZoomIn } from 'lucide-react';
+import { Camera, Trash2, MoveLeft, MoveRight, Loader2, X, ImagePlus, ChevronUp, ChevronDown, MousePointerClick, ZoomIn, RefreshCw, AlertCircle } from 'lucide-react';
 import { osService } from '../../services/osService';
+import { API_BASE_URL } from '../../services/api';
+import { obterUrlFallbackProxy, resolverUrlImagem } from '../../utils/imagemUrlUtils';
 import type { VeiculoImagem } from '../../types';
 
 interface Props {
@@ -24,20 +26,54 @@ interface ImageCardProps {
 }
 
 const ImageCard = ({ img, index, total, isSelected, onDelete, onLegendaBlur, onMove, onImageClick, onZoomClick, isPending }: ImageCardProps) => {
+    const resolvedPrimaryUrl = resolverUrlImagem(img.url, API_BASE_URL);
+    const fallbackProxyUrl = obterUrlFallbackProxy(resolvedPrimaryUrl, API_BASE_URL);
+
+    const [currentSrc, setCurrentSrc] = useState(resolvedPrimaryUrl);
+    const [usedFallback, setUsedFallback] = useState(false);
+    const [hasError, setHasError] = useState(false);
+    const [isLoaded, setIsLoaded] = useState(false);
+
+    useEffect(() => {
+        setCurrentSrc(resolvedPrimaryUrl);
+        setUsedFallback(false);
+        setHasError(false);
+        setIsLoaded(false);
+    }, [resolvedPrimaryUrl]);
+
+    const handleImageError = () => {
+        if (!usedFallback && fallbackProxyUrl && fallbackProxyUrl !== currentSrc) {
+            setUsedFallback(true);
+            setCurrentSrc(fallbackProxyUrl);
+            return;
+        }
+        setHasError(true);
+        setIsLoaded(true);
+    };
+
+    const handleRetry = (e: React.MouseEvent) => {
+        e.stopPropagation();
+        const base = fallbackProxyUrl && usedFallback ? fallbackProxyUrl : resolvedPrimaryUrl;
+        const sep = base.includes('?') ? '&' : '?';
+        setHasError(false);
+        setIsLoaded(false);
+        setCurrentSrc(`${base}${sep}retry=${Date.now()}`);
+    };
+
     return (
-        <div 
+        <div
             className={`relative group bg-black border ${isSelected ? 'border-cyber-gold shadow-[0_0_15px_rgba(255,215,0,0.4)]' : 'border-gray-700'} rounded overflow-hidden flex flex-col transition-all`}
         >
             {/* Actions Top */}
             <div className="absolute top-1 right-1 flex gap-1 z-20">
-                <button 
-                    onClick={(e) => { e.stopPropagation(); onZoomClick(img.url); }}
+                <button
+                    onClick={(e) => { e.stopPropagation(); onZoomClick(currentSrc); }}
                     className="bg-black/80 text-gray-300 p-1.5 rounded-full hover:text-white hover:bg-gray-700 transition-colors"
                     title="Ampliar"
                 >
                     <ZoomIn className="w-3 h-3" />
                 </button>
-                <button 
+                <button
                     onClick={(e) => { e.stopPropagation(); onDelete(img.id); }}
                     className="bg-black/80 text-red-400 p-1.5 rounded-full hover:text-red-300 hover:bg-red-900 transition-colors"
                     title="Excluir"
@@ -52,15 +88,39 @@ const ImageCard = ({ img, index, total, isSelected, onDelete, onLegendaBlur, onM
             </div>
 
             {/* Image Area (Click to Select) */}
-            <div 
-                className={`aspect-video w-full bg-gray-900 cursor-pointer overflow-hidden border-b ${isSelected ? 'border-cyber-gold' : 'border-gray-800'}`}
-                onClick={() => onImageClick(img.id, img.url)}
+            <div
+                className={`relative aspect-video w-full bg-gray-900 cursor-pointer overflow-hidden border-b ${isSelected ? 'border-cyber-gold' : 'border-gray-800'}`}
+                onClick={() => onImageClick(img.id, currentSrc)}
             >
-                <img 
-                    src={img.url} 
-                    alt={img.legenda || 'Veículo'} 
-                    className={`w-full h-full object-cover transition-transform duration-300 pointer-events-none ${isSelected ? 'scale-105' : 'group-hover:scale-105'}`}
-                />
+                {!isLoaded && !hasError && (
+                    <div className="absolute inset-0 bg-gray-800/80 animate-pulse flex items-center justify-center">
+                        <Loader2 className="w-4 h-4 text-cyber-gold/60 animate-spin" />
+                    </div>
+                )}
+
+                {hasError ? (
+                    <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 p-2 text-center bg-gray-900/95">
+                        <AlertCircle className="w-4 h-4 text-red-400/80" />
+                        <span className="text-[10px] text-gray-400 leading-tight">Falha ao carregar</span>
+                        <button
+                            type="button"
+                            onClick={handleRetry}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-cyber-gold/15 border border-cyber-gold/40 text-cyber-gold text-[10px] font-bold hover:bg-cyber-gold hover:text-black transition-colors"
+                        >
+                            <RefreshCw className="w-2.5 h-2.5" /> Recarregar
+                        </button>
+                    </div>
+                ) : (
+                    <img
+                        src={currentSrc}
+                        alt={img.legenda || 'Veículo'}
+                        loading="lazy"
+                        decoding="async"
+                        onLoad={() => setIsLoaded(true)}
+                        onError={handleImageError}
+                        className={`w-full h-full object-cover transition-all duration-300 pointer-events-none ${isLoaded ? 'opacity-100' : 'opacity-0'} ${isSelected ? 'scale-105' : 'group-hover:scale-105'}`}
+                    />
+                )}
             </div>
 
             {/* Controls Bottom */}
@@ -107,6 +167,7 @@ export const VeiculoImagemGrid: React.FC<Props> = ({ veiculoId, osId, imagens = 
     const cameraInputRef = useRef<HTMLInputElement>(null);
     const galleryInputRef = useRef<HTMLInputElement>(null);
     const [isUploading, setIsUploading] = useState(false);
+    const [pendingPreviewUrl, setPendingPreviewUrl] = useState<string | null>(null);
     const [lightboxImage, setLightboxImage] = useState<string | null>(null);
     const [localImagens, setLocalImagens] = useState<VeiculoImagem[]>([]);
     const [isExpanded, setIsExpanded] = useState(true);
@@ -116,18 +177,41 @@ export const VeiculoImagemGrid: React.FC<Props> = ({ veiculoId, osId, imagens = 
         setLocalImagens([...imagens].sort((a, b) => a.ordem - b.ordem));
     }, [imagens]);
 
+    useEffect(() => {
+        return () => {
+            if (pendingPreviewUrl) {
+                URL.revokeObjectURL(pendingPreviewUrl);
+            }
+        };
+    }, [pendingPreviewUrl]);
+
     const invalidateOS = () => {
         queryClient.invalidateQueries({ queryKey: ['ordem-servico', osId] });
     };
 
     const uploadMutation = useMutation({
         mutationFn: (file: File) => osService.uploadVeiculoImagem(veiculoId, file),
-        onSuccess: () => invalidateOS(),
+        onSuccess: (novaImagem) => {
+            if (novaImagem) {
+                setLocalImagens((prev) =>
+                    prev.some((i) => i.id === novaImagem.id)
+                        ? prev
+                        : [...prev, novaImagem].sort((a, b) => a.ordem - b.ordem)
+                );
+            }
+            invalidateOS();
+        },
         onError: (err) => {
             console.error('Erro no upload', err);
             alert('Falha ao enviar imagem. Tente novamente.');
         },
-        onSettled: () => setIsUploading(false)
+        onSettled: () => {
+            setIsUploading(false);
+            setPendingPreviewUrl((prev) => {
+                if (prev) URL.revokeObjectURL(prev);
+                return null;
+            });
+        }
     });
 
     const deleteMutation = useMutation({
@@ -153,6 +237,12 @@ export const VeiculoImagemGrid: React.FC<Props> = ({ veiculoId, osId, imagens = 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (file) {
+            const previewUrl = URL.createObjectURL(file);
+            setPendingPreviewUrl((prev) => {
+                if (prev) URL.revokeObjectURL(prev);
+                return previewUrl;
+            });
+            setIsExpanded(true);
             setIsUploading(true);
             uploadMutation.mutate(file);
         }
@@ -208,12 +298,6 @@ export const VeiculoImagemGrid: React.FC<Props> = ({ veiculoId, osId, imagens = 
 
     return (
         <div className="mt-4 border-t border-white/10 pt-4 relative">
-            {isUploading && (
-                <div className="absolute inset-0 bg-black/60 z-30 flex items-center justify-center rounded backdrop-blur-sm">
-                    <Loader2 className="w-8 h-8 text-cyber-gold animate-spin" />
-                </div>
-            )}
-            
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 md:gap-0 mb-3">
                 <button 
                     onClick={() => setIsExpanded(!isExpanded)}
@@ -263,10 +347,10 @@ export const VeiculoImagemGrid: React.FC<Props> = ({ veiculoId, osId, imagens = 
 
             {isExpanded && (
                 <>
-                {localImagens.length > 0 ? (
+                {localImagens.length > 0 || pendingPreviewUrl ? (
                     <div className="grid grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-4 md:gap-5 px-1 py-2">
                         {localImagens.map((img, index) => (
-                            <ImageCard 
+                            <ImageCard
                                 key={img.id}
                                 img={img}
                                 index={index}
@@ -280,6 +364,26 @@ export const VeiculoImagemGrid: React.FC<Props> = ({ veiculoId, osId, imagens = 
                                 isPending={reorderMutation.isPending}
                             />
                         ))}
+                        {pendingPreviewUrl && (
+                            <div className="relative bg-black border border-cyber-gold/50 rounded overflow-hidden flex flex-col">
+                                <div className="relative aspect-video w-full bg-gray-900 overflow-hidden">
+                                    <img
+                                        src={pendingPreviewUrl}
+                                        alt="Enviando foto..."
+                                        className="w-full h-full object-cover opacity-60"
+                                    />
+                                    <div className="absolute inset-0 bg-black/50 flex flex-col items-center justify-center gap-1">
+                                        <Loader2 className="w-5 h-5 text-cyber-gold animate-spin" />
+                                        <span className="text-[10px] font-oxanium font-bold text-cyber-gold">
+                                            Enviando...
+                                        </span>
+                                    </div>
+                                </div>
+                                <div className="p-2 bg-gray-900/50 text-[10px] text-gray-400 text-center font-oxanium">
+                                    Salvando foto
+                                </div>
+                            </div>
+                        )}
                     </div>
                 ) : (
                     <div className="text-center py-6 bg-black/20 rounded border border-white/5 border-dashed">
